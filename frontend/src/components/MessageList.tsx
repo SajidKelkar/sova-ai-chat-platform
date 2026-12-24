@@ -12,6 +12,7 @@ export function MessageList({ messages, isLoadingResponse, errorMessage }: Messa
   const endRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const previousMessageIds = useRef(new Set(messages.map((message) => message.id)));
+  const previousMessageCount = useRef(0);
   const [enteringMessageId, setEnteringMessageId] = useState<string | null>(null);
   const [typingMessageId, setTypingMessageId] = useState<string | null>(null);
 
@@ -37,8 +38,16 @@ export function MessageList({ messages, isLoadingResponse, errorMessage }: Messa
   }, [messages]);
 
   useEffect(() => {
+    const addedCount = messages.length - previousMessageCount.current;
+    previousMessageCount.current = messages.length;
+
     if (endRef.current) {
-      endRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      // Opening a saved conversation adds many messages at once. Jump straight to the end
+      // instead of animating a long scroll; a single new message still scrolls smoothly.
+      endRef.current.scrollIntoView({
+        behavior: addedCount > 2 ? 'auto' : 'smooth',
+        block: 'nearest',
+      });
     }
   }, [messages, isLoadingResponse]);
 

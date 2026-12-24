@@ -1,7 +1,10 @@
 import {z} from "zod";
 
+// bcrypt only uses the first 72 bytes of a password, so longer input would be silently truncated.
+const MAX_PASSWORD_BYTES = 72;
+
 export const signupSchema = z.object({
-    name: 
+    name:
         z.string()
         .trim()
         .min(3, "Minumum length of name should be 3")
@@ -18,8 +21,12 @@ export const signupSchema = z.object({
         ),
     password:
         z.string()
-        .min(8)
-        .max(30)
+        .min(8, "Your password should have at least 8 characters")
+        .max(72, "Your password should have at most 72 characters")
+        .refine(
+            (value) => new TextEncoder().encode(value).length <= MAX_PASSWORD_BYTES,
+            "Your password is too long"
+        )
         .regex(/[A-Z]/,"Your password should have atleast one capital letter")
         .regex(/[a-z]/,"Your password should have atleast one small letter")
         .regex(/[0-9]/,"Your password should have atleast 1 number")

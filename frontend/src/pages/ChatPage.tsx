@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Menu, PanelLeftClose, PanelLeft } from 'lucide-react';
 import { Sidebar } from '@/components/Sidebar';
 import { MessageList } from '@/components/MessageList';
-import { MessageInput } from '@/components/MessageInput';
+import { MessageInput, type ComposerSeed } from '@/components/MessageInput';
 import { EmptyState } from '@/components/EmptyState';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { LoginDialog } from '@/components/LoginDialog';
@@ -21,11 +21,13 @@ import {
 } from '@/api/message';
 import { logout as apiLogout, deleteAccount as apiDeleteAccount } from '@/api/auth';
 import { isAuthError } from '@/api/client';
+import { generateId } from '@/lib/id';
 
 type AuthModal = 'login' | 'signup' | null;
 
 export function ChatPage() {
   const { status, isAuthenticated, logoutFrontend, authError } = useAuth();
+  const checkingSession = status === 'checking';
 
   const [chats, setChats] = useState<NormalizedChat[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
@@ -36,7 +38,14 @@ export function ChatPage() {
   const [error, setError] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [composerSeed, setComposerSeed] = useState<string | undefined>(undefined);
+  const [composerSeed, setComposerSeed] = useState<ComposerSeed | undefined>(undefined);
+  const composerSeedCounter = useRef(0);
+
+  // Puts text into the message box. Each call gets a new id, so the same text can be set again.
+  const seedComposer = useCallback((text: string) => {
+    composerSeedCounter.current += 1;
+    setComposerSeed({ text, id: composerSeedCounter.current });
+  }, []);
   const [authModal, setAuthModal] = useState<AuthModal>(null);
   const [pendingMessage, setPendingMessage] = useState<string | null>(null);
 
@@ -50,6 +59,7 @@ export function ChatPage() {
   activeChatRef.current = activeChatId;
   const activeViewRevision = useRef(0);
   const messageLoadRevision = useRef(0);
+  const chatsLoadRevision = useRef(0);
   const wasAuthenticated = useRef(isAuthenticated);
 
   const handleAuthError = useCallback(
@@ -63,16 +73,23 @@ export function ChatPage() {
 
   const loadChats = useCallback(
     async (showLoading = true) => {
+      // Only the newest request may update the list. A slow, older request (or one that was
+      // still running when the user logged out) must not overwrite newer or cleared data.
+      const requestRevision = ++chatsLoadRevision.current;
+
       if (showLoading) {
         setLoadingChats(true);
       }
 
       try {
         const recent = await getRecentChats();
-        setChats(recent);
+        if (requestRevision === chatsLoadRevision.current) {
+          setChats(recent);
+        }
         return recent;
       } catch (err) {
-        if (!isAuthError(err)) {
+        // A failed background refresh after sending a message is not worth an error banner.
+        if (!isAuthError(err) && showLoading && requestRevision === chatsLoadRevision.current) {
           setError('Unable to load conversations. Please try again.');
         }
         handleAuthError(err);
@@ -133,6 +150,7 @@ export function ChatPage() {
     if (wasAuthenticated.current && !isAuthenticated) {
       activeViewRevision.current += 1;
       messageLoadRevision.current += 1;
+      chatsLoadRevision.current += 1;
       activeChatRef.current = null;
       setChats([]);
       setMessages([]);
@@ -235,7 +253,7 @@ export function ChatPage() {
       setComposerSeed(undefined);
 
       const userMsg: NormalizedMessage = {
-        id: crypto.randomUUID(),
+        id: generateId(),
         role: 'user',
         content,
       };
@@ -256,12 +274,16 @@ export function ChatPage() {
           loadChats(false);
         } catch (err) {
           if (isAuthError(err)) {
+            // The session expired while the message was being sent. Keep the text so it is not
+            // lost, and ask the user to log in again.
             handleAuthError(err);
+            seedComposer(content);
+            setAuthModal('login');
             return;
           }
           if (isRequestViewActive()) {
             setMessages((prev) => prev.filter((message) => message.id !== userMsg.id));
-            setComposerSeed(content);
+            seedComposer(content);
             setError(
               err instanceof Error
                 ? err.message
@@ -279,12 +301,17 @@ export function ChatPage() {
           if (isRequestViewActive()) {
             activeChatRef.current = response.chatId;
             setActiveChatId(response.chatId);
-            setMessages(response.messages);
+            // Keep the id of the message already on screen so it is not re-mounted, which lets the
+            // first reply animate like every later one.
+            const [serverUserMessage, ...serverReplies] = response.messages;
+            setMessages([{ ...serverUserMessage, id: userMsg.id }, ...serverReplies]);
           }
           loadChats(false);
         } catch (err) {
           if (isAuthError(err)) {
             handleAuthError(err);
+            seedComposer(content);
+            setAuthModal('login');
             return;
           }
           if (isRequestViewActive()) {
@@ -294,19 +321,19 @@ export function ChatPage() {
                 : 'Something went wrong while sending your message.',
             );
             setMessages((prev) => prev.filter((message) => message.id !== userMsg.id));
-            setComposerSeed(content);
+            seedComposer(content);
           }
         } finally {
           setIsSending(false);
         }
       }
     },
-    [isSending, isAuthenticated, loadChats, handleAuthError],
+    [isSending, isAuthenticated, loadChats, handleAuthError, seedComposer],
   );
 
   const handleExampleClick = useCallback((text: string) => {
-    setComposerSeed(text + ' ');
-  }, []);
+    seedComposer(text + ' ');
+  }, [seedComposer]);
 
   const handleLogout = useCallback(async () => {
     try {
@@ -415,9 +442,9 @@ export function ChatPage() {
 
           <MessageInput
             onSend={handleSend}
-            disabled={isSending}
+            disabled={isSending || checkingSession}
             isSending={isSending}
-            initialValue={composerSeed}
+            seed={composerSeed}
           />
         </div>
       </div>

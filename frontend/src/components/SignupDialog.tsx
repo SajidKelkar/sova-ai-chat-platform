@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Mail, Lock, User, Calendar, ArrowRight, AlertCircle, X } from 'lucide-react';
 import { signup, login } from '@/api/auth';
 import { useAuth } from '@/context/AuthContext';
@@ -19,6 +19,14 @@ export function SignupDialog({ onClose, onNavigate }: SignupDialogProps) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !loading) onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [loading, onClose]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = name.trim();
@@ -36,8 +44,8 @@ export function SignupDialog({ onClose, onNavigate }: SignupDialogProps) {
       setError('Age must be between 10 and 100.');
       return;
     }
-    if (password.length < 8 || password.length > 30) {
-      setError('Password must be between 8 to 30 characters.');
+    if (password.length < 8 || new TextEncoder().encode(password).length > 72) {
+      setError('Password must be at least 8 characters and at most 72 bytes long.');
       return;
     }
     if (
@@ -112,6 +120,7 @@ export function SignupDialog({ onClose, onNavigate }: SignupDialogProps) {
               <User className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <input
                 type="text"
+                aria-label="Name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Your name"
@@ -131,6 +140,7 @@ export function SignupDialog({ onClose, onNavigate }: SignupDialogProps) {
               <Calendar className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <input
                 type="number"
+                aria-label="Age"
                 value={age}
                 onChange={(e) => setAge(e.target.value)}
                 placeholder="Your age"
@@ -151,6 +161,7 @@ export function SignupDialog({ onClose, onNavigate }: SignupDialogProps) {
               <Mail className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <input
                 type="email"
+                aria-label="Email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
@@ -169,6 +180,8 @@ export function SignupDialog({ onClose, onNavigate }: SignupDialogProps) {
               <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <input
                 type="password"
+                aria-label="Password"
+                maxLength={72}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="At least 8 characters"

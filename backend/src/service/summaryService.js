@@ -4,9 +4,11 @@ import User from "../models/user.model.js";
 import Chat from "../models/chat.model.js";
 import Message from "../models/message.model.js";
 import { generateAiResponse } from "./openRouterService.js";
+import { resolveChatModel } from "../config/models.js";
 
 const SUMMARY_CHUNK_SIZE = 20;
 const SUMMARY_LOCK_SECONDS = 10 * 60;
+const SUMMARY_MESSAGE_MAX_CHARS = 4000;
 
 export const updateSummaryIfNeeded = async (chatId) => {
     const now = new Date();
@@ -31,7 +33,7 @@ export const updateSummaryIfNeeded = async (chatId) => {
                 summaryLockExpiresAt: new Date(now.getTime() + SUMMARY_LOCK_SECONDS * 1000)
             }
         },
-        { new: true }
+        { returnDocument: "after" }
     );
 
     if (!chat) return;
@@ -43,7 +45,9 @@ export const updateSummaryIfNeeded = async (chatId) => {
         })
             .sort({ createdAt: 1, _id: 1 })
             .skip(chat.summarizedTillMessageNumber)
-            .limit(SUMMARY_CHUNK_SIZE);
+            .limit(SUMMARY_CHUNK_SIZE)
+            .select("role content")
+            .lean();
 
         if (messagesToSummarize.length === 0) return;
 
@@ -58,7 +62,10 @@ export const updateSummaryIfNeeded = async (chatId) => {
             },
             ...messagesToSummarize.map((message) => ({
                 role: message.role,
-                content: message.content
+                // Very long messages are shortened so the summary request itself cannot exceed the model's limit.
+                content: message.content.length > SUMMARY_MESSAGE_MAX_CHARS
+                    ? `${message.content.slice(0, SUMMARY_MESSAGE_MAX_CHARS)}…`
+                    : message.content
             })),
             {
                 role: "user",
@@ -67,7 +74,7 @@ export const updateSummaryIfNeeded = async (chatId) => {
         ];
 
         const { aiReply, usage } = await generateAiResponse({
-            model: chat.model,
+            model: resolveChatModel(chat.model),
             messages: summaryMessages
         });
 

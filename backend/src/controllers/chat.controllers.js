@@ -100,7 +100,7 @@ export const deleteChat = async (req,res)=>{
 export const getRecentChats = async (req,res)=>{
     try{
 
-        const getChat = await Chat.find({ userId: req.user._id}).select("topic updatedAt").sort({ updatedAt: -1}).limit(20);
+        const getChat = await Chat.find({ userId: req.user._id}).select("topic updatedAt").sort({ updatedAt: -1}).limit(100).lean();
 
         res.status(200).json({
             message: "recent chats fetched successfully",

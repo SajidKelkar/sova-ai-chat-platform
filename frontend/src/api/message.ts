@@ -1,5 +1,10 @@
 import { apiRequest } from './client';
 import { DEFAULT_MODEL } from './config';
+import { generateId } from '@/lib/id';
+
+// The AI can take a while to answer (free models and server cold starts), so sending
+// a message waits longer than ordinary requests.
+const SEND_MESSAGE_TIMEOUT_MS = 100_000;
 
 export interface RawMessage {
   _id?: string;
@@ -80,7 +85,7 @@ function normalizeMessage(
     id: String(
       raw._id ||
       raw.id ||
-      crypto.randomUUID(),
+      generateId(),
     ),
     role,
     content,
@@ -162,6 +167,7 @@ export function sendMessageToChat(
       body: {
         content,
       },
+      timeoutMs: SEND_MESSAGE_TIMEOUT_MS,
     },
   ).then((data) => {
     if (
@@ -198,7 +204,7 @@ export function sendMessageToChat(
       if (obj.reply) {
         return [
           normalizeAssistantMessage({
-            id: crypto.randomUUID(),
+            id: generateId(),
             role: 'assistant',
             content: String(obj.reply),
           }),
@@ -238,6 +244,7 @@ export function sendMessageNew(
         model,
         content,
       },
+      timeoutMs: SEND_MESSAGE_TIMEOUT_MS,
     },
   ).then((data) => {
     if (
@@ -256,7 +263,7 @@ export function sendMessageNew(
       const userMessage = obj.userMessage && typeof obj.userMessage === 'object'
         ? normalizeMessage(obj.userMessage as RawMessage)
         : {
-            id: crypto.randomUUID(),
+            id: generateId(),
             role: 'user' as const,
             content,
           };
@@ -264,7 +271,7 @@ export function sendMessageNew(
         ? normalizeAssistantMessage(obj.assistantMessage as RawMessage)
         : obj.reply
           ? normalizeAssistantMessage({
-              id: crypto.randomUUID(),
+              id: generateId(),
               role: 'assistant',
               content: String(obj.reply),
             })

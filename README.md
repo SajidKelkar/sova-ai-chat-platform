@@ -410,6 +410,17 @@ FRONTEND_URL=http://localhost:5173
 NODE_ENV=development
 ```
 
+Optional backend variables (defaults shown):
+
+```env
+MONGO_DB_NAME=GPT                  # database name
+OPENROUTER_TIMEOUT_MS=50000        # time to wait for one AI reply
+CONTEXT_CHAR_BUDGET=48000          # max prompt size in characters (older messages are dropped first)
+MAX_OUTPUT_TOKENS=                 # optional cap on reply length (unset = no cap)
+```
+
+`FRONTEND_URL` may contain several comma-separated origins.
+
 Create a `.env` file inside the `frontend` directory:
 
 ```env

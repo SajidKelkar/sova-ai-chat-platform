@@ -3,33 +3,34 @@ import Chat from "../models/chat.model.js";
 import Message from "../models/message.model.js"
 import mongoose from "mongoose";
 import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
 import { signupSchema,loginSchema } from "../validators/user.Validator.js";
 import { redisClient } from "../config/redis.js";
+import { createToken, cookieOption, clearCookieOption } from "../utils/authToken.js";
 
+// Compared against when an email is unknown, so "no such user" and "wrong password"
+// take about the same time and cannot be told apart by timing.
+const dummyPasswordHash = bcrypt.hash("sova-timing-equaliser", 12);
 
-const createToken = (email,id)=>{
-
-    if(!process.env.JWT_SECRET){
-        throw new Error("JWT secret key is missing")
+const blockCurrentToken = async (req) => {
+    if(!req.token || !req.tokenPayload){
+        return;
     }
 
-    const token = jwt.sign( {email,id}, process.env.JWT_SECRET, {expiresIn: "1h"});
+    const remainingTime = req.tokenPayload.exp - Math.floor(Date.now() / 1000);
 
-    return token;
-};
-
-const cookieOption = {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-    maxAge: 60*60*1000
+    if (remainingTime > 0) {
+        await redisClient.set(
+            `blocklist:${req.token}`,
+            "blocked",
+            {EX: remainingTime}
+        );
+    }
 };
 
 export const signup = async (req,res) =>{
     try{
-
         const validation = signupSchema.safeParse(req.body);
+
         if(!validation.success){
             return res.status(400).json({
                 message: validation.error.issues[0].message
@@ -39,6 +40,7 @@ export const signup = async (req,res) =>{
         const {name,age,email,password} = validation.data;
 
         const isRegistered = await User.findOne({email});
+
         if(isRegistered){
             return res.status(409).json({
                 message: "Email id already exists"
@@ -54,7 +56,8 @@ export const signup = async (req,res) =>{
             password:hashedPassword
         });
 
-        const token = await createToken(email,createUser._id);
+        const token = createToken(email,createUser._id);
+
         res.cookie("token",token,cookieOption);
 
         res.status(201).json({
@@ -63,8 +66,14 @@ export const signup = async (req,res) =>{
             age,
             email
         })
-
     }catch(err){
+        // Two simultaneous signups with the same email can both pass the check above.
+        if (err?.code === 11000) {
+            return res.status(409).json({
+                message: "Email id already exists"
+            });
+        }
+
         console.log(err);
         res.status(500).json({
             message: "Internal Server Error"
@@ -74,8 +83,8 @@ export const signup = async (req,res) =>{
 
 export const login = async (req,res) =>{ 
     try{
-
         const validation = loginSchema.safeParse(req.body);
+
         if(!validation.success){
             return res.status(400).json({
                 message: validation.error.issues[0].message
@@ -85,13 +94,16 @@ export const login = async (req,res) =>{
         const {email,password} = validation.data;
 
         const userExists = await User.findOne({email});
+
         if(!userExists){
+            await bcrypt.compare(password, await dummyPasswordHash);
             return res.status(401).json({
                 message: "Invalid credentials"
             })
         }
 
         const isMatch = await bcrypt.compare(password,userExists.password);
+
         if(!isMatch){
             return res.status(401).json({
                 message: "Invalid credentials"
@@ -99,6 +111,7 @@ export const login = async (req,res) =>{
         }
 
         const token = createToken(email,userExists._id);
+
         res.cookie("token",token,cookieOption);
 
         res.status(200).json({
@@ -108,7 +121,6 @@ export const login = async (req,res) =>{
             email: userExists.email,
             usage: userExists.usage
         });
-
     }catch(err){
         console.log(err);
         res.status(500).json({
@@ -118,59 +130,31 @@ export const login = async (req,res) =>{
 };
 
 export const logout = async (req,res) =>{
-    
+    // Block the token in Redis, but always clear the cookie so logging out never fails
+    // just because Redis had a hiccup.
     try{
-        // token block in redis
-        if(req.token){
-            const token = req.token;
-            const payload = req.tokenPayload;
-
-            const currentTime = Math.floor(Date.now() / 1000);
-            const remainingTime = payload.exp - currentTime;
-
-            if (remainingTime > 0) {
-                await redisClient.set(
-                    `blocklist:${token}`,
-                    "blocked",
-                    {EX: remainingTime}
-                );
-            }
-        }
-        
-        res.clearCookie("token",
-            { 
-              httpOnly: true, 
-              secure: process.env.NODE_ENV === "production",
-              sameSite: process.env.NODE_ENV === "production" ? "none" : "lax" 
-            }
-        );
-
-        res.status(200).json({
-            message: "User Logged out successfully"
-        })
+        await blockCurrentToken(req);
     }
     catch(err){
-        console.log(err);
-        res.status(500).json({
-            message: "Internal server error"
-        })
+        console.error("Token blocklist failed during logout:", err);
     }
 
+    res.clearCookie("token", clearCookieOption);
+
+    res.status(200).json({
+        message: "User Logged out successfully"
+    })
 };
 
 export const profile = (req,res) =>{
-    
     try{
-        
         res.status(200).json({
             name:  req.user.name,
             age:   req.user.age,
             email: req.user.email,
             usage: req.user.usage
         })
-
     }catch(err){
-
         console.log(err);
         res.status(500).json({
             message: "Internal server error"
@@ -182,21 +166,28 @@ export const deleteAccount = async (req,res) =>{
     let session;
     try{
         const userId = req.user._id;
+
         session = await mongoose.startSession();
+
         await session.withTransaction(async () => {
             await Message.deleteMany({ userId }, { session });
             await Chat.deleteMany({ userId }, { session });
             const deletedUser = await User.deleteOne({ _id: userId }, { session });
+
             if (deletedUser.deletedCount !== 1) {
                 throw new Error("User no longer exists");
             }
         });
 
-        res.clearCookie("token", {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === "production",
-            sameSite: process.env.NODE_ENV === "production" ? "none" : "lax"
-        });
+        // Best-effort cleanup: the account is already gone, so failures here must not fail the request.
+        try {
+            await blockCurrentToken(req);
+            await redisClient.del(`token-usage:${userId}`);
+        } catch (cleanupError) {
+            console.error("Cleanup after account deletion failed:", cleanupError);
+        }
+
+        res.clearCookie("token", clearCookieOption);
 
         res.status(200).json({
             message: "Account deleted successfully"

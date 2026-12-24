@@ -1,55 +1,78 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ArrowUp, Square } from 'lucide-react';
+import { ArrowUp, Loader2 } from 'lucide-react';
+
+export interface ComposerSeed {
+  text: string;
+  /** Changes on every request, so setting the same text twice still updates the box. */
+  id: number;
+}
 
 interface MessageInputProps {
   onSend: (content: string) => void;
   disabled: boolean;
   isSending: boolean;
-  initialValue?: string;
+  seed?: ComposerSeed;
 }
 
 export function MessageInput({
   onSend,
   disabled,
   isSending,
-  initialValue,
+  seed,
 }: MessageInputProps) {
-  const [text, setText] = useState(initialValue || '');
+  const [text, setText] = useState(seed?.text || '');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const wasSending = useRef(false);
 
   const adjustHeight = useCallback(() => {
     const textarea = textareaRef.current;
     if (!textarea) return;
-
     textarea.style.height = 'auto';
     textarea.style.height = `${Math.min(textarea.scrollHeight, 200)}px`;
   }, []);
 
   useEffect(() => {
-    if (initialValue !== undefined) {
-      setText(initialValue);
+    if (seed) {
+      setText(seed.text);
     }
-  }, [initialValue]);
+  }, [seed]);
 
   useEffect(() => {
     adjustHeight();
   }, [adjustHeight, text]);
 
+  // The box is disabled while a reply is generated, which drops focus. Put it back when the
+  // reply arrives, but only on devices with a precise pointer so phones do not pop the keyboard.
+  useEffect(() => {
+    if (wasSending.current && !isSending) {
+      if (window.matchMedia('(pointer: fine)').matches) {
+        textareaRef.current?.focus();
+      }
+    }
+    wasSending.current = isSending;
+  }, [isSending]);
+
+  // Focus the box when an example prompt or a restored message is placed in it.
+  useEffect(() => {
+    if (seed && !isSending && window.matchMedia('(pointer: fine)').matches) {
+      textareaRef.current?.focus();
+    }
+    // Only react to a new seed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seed]);
+
   const handleSend = () => {
     const trimmed = text.trim();
     if (!trimmed || disabled) return;
-
     onSend(trimmed);
     setText('');
-    requestAnimationFrame(() => {
-      if (textareaRef.current) {
-        textareaRef.current.style.height = 'auto';
-        textareaRef.current.focus();
-      }
-    });
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Enter confirms a character while typing with an input method editor (Chinese, Japanese,
+    // Korean, and others). It must not send the half-written message.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       handleSend();
@@ -76,6 +99,7 @@ export function MessageInput({
             className="max-h-[200px] min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-[15px] leading-6 text-gray-900 outline-none placeholder:text-gray-400 disabled:opacity-70 dark:text-gray-100 dark:placeholder:text-gray-500"
             aria-label="Message input"
           />
+
           <button
             type="button"
             onClick={handleSend}
@@ -84,12 +108,13 @@ export function MessageInput({
             aria-label={isSending ? 'Sending message' : 'Send message'}
           >
             {isSending ? (
-              <Square className="h-3.5 w-3.5 fill-current" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <ArrowUp className="h-5 w-5" />
             )}
           </button>
         </div>
+
         <p className="mt-2.5 text-center text-[11px] text-gray-400 dark:text-gray-500">
           AI-generated content may be incorrect. <span className="hidden sm:inline">Enter to send · Shift + Enter for a new line</span>
         </p>

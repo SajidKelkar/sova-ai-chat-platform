@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   MessageSquare,
   Trash2,
@@ -46,8 +46,38 @@ export function Sidebar({
   loadingChats,
 }: SidebarProps) {
   const { theme, toggleTheme } = useTheme();
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, status } = useAuth();
+  const checkingSession = status === 'checking';
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Close the account menu when clicking elsewhere or pressing Escape.
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
+
+  // Never leave the menu open after logging out.
+  useEffect(() => {
+    if (!isAuthenticated) setMenuOpen(false);
+  }, [isAuthenticated]);
 
   return (
     <>
@@ -124,7 +154,7 @@ export function Sidebar({
           </div>
 
           <div className="space-y-1">
-            {loadingChats &&
+            {(loadingChats || checkingSession) &&
               [1, 2, 3].map((item) => (
                 <div
                   key={item}
@@ -132,7 +162,7 @@ export function Sidebar({
                 />
               ))}
 
-            {!isAuthenticated && !loadingChats && (
+            {!isAuthenticated && !loadingChats && !checkingSession && (
               <div className="px-3 py-3 text-xs leading-relaxed text-gray-500 dark:text-gray-500">
                 Sign in to keep your conversations here.
               </div>
@@ -178,8 +208,10 @@ export function Sidebar({
 
         {/* Account */}
         <div className="border-t border-gray-200/70 p-2.5 dark:border-white/[0.07]">
-          {isAuthenticated ? (
-            <div className="relative">
+          {checkingSession ? (
+            <div className="h-[54px] rounded-xl bg-gray-200/60 dark:bg-white/[0.045]" aria-hidden="true" />
+          ) : isAuthenticated ? (
+            <div className="relative" ref={menuRef}>
               <button
                 onClick={() => setMenuOpen(!menuOpen)}
                 className="flex w-full items-center gap-2.5 rounded-xl border border-transparent p-2 transition-colors duration-150 hover:border-gray-200/70 hover:bg-white/70 dark:hover:border-white/[0.07] dark:hover:bg-white/[0.045]"

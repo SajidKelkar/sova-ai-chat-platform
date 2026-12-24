@@ -103,11 +103,15 @@ export function MarkdownRenderer({
     if (!content.includes('```') || highlightPlugin) return;
 
     let isCurrent = true;
-    import('rehype-highlight').then(({ default: plugin }) => {
-      if (isCurrent) {
-        setHighlightPlugin(() => plugin);
-      }
-    });
+    import('rehype-highlight')
+      .then(({ default: plugin }) => {
+        if (isCurrent) {
+          setHighlightPlugin(() => plugin);
+        }
+      })
+      .catch(() => {
+        // The highlighter failed to load (for example a network drop). Code stays readable without colors.
+      });
 
     return () => {
       isCurrent = false;
@@ -139,7 +143,7 @@ export function MarkdownRenderer({
               return <pre>{children}</pre>;
             }
 
-            const language = /language-(\w+)/.exec(
+            const language = /language-([\w+#.-]+)/.exec(
               codeNode.props.className || '',
             )?.[1];
             const code = getTextContent(codeNode.props.children).replace(

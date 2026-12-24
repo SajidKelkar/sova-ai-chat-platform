@@ -6,9 +6,11 @@ import {
   type ReactNode,
 } from 'react';
 import { getProfile, normalizeProfile, type UserProfile } from '@/api/auth';
-import { isAuthError } from '@/api/client';
+import { ApiError, isAuthError } from '@/api/client';
 
-type AuthStatus = 'authenticated' | 'unauthenticated';
+// 'checking' is the state before the first session check finishes, so the UI does not
+// flash the logged-out screen for a returning user.
+type AuthStatus = 'checking' | 'authenticated' | 'unauthenticated';
 
 interface AuthContextValue {
   user: UserProfile | null;
@@ -22,36 +24,57 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+// The free-tier backend can take a while to wake up. Retry temporary failures a couple of
+// times so a returning user is not shown as logged out just because the server was asleep.
+const MAX_SESSION_CHECK_RETRIES = 2;
+
+function isTemporaryFailure(err: unknown): boolean {
+  return err instanceof ApiError && (err.status === 0 || err.status >= 500);
+}
+
+function wait(ms: number) {
+  return new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [status, setStatus] = useState<AuthStatus>('unauthenticated');
+  const [status, setStatus] = useState<AuthStatus>('checking');
   const [authError, setAuthError] = useState<string | null>(null);
 
   const checkAuth = useCallback(async () => {
-    try {
-      const data = await getProfile();
-      const profile = normalizeProfile(data);
-      if (profile && (profile._id || profile.id || profile.email)) {
-        setUser(profile);
-        setStatus('authenticated');
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        const data = await getProfile();
+        const profile = normalizeProfile(data);
+
+        if (profile && (profile._id || profile.id || profile.email)) {
+          setUser(profile);
+          setStatus('authenticated');
+          setAuthError(null);
+          return true;
+        }
+
+        setUser(null);
+        setStatus('unauthenticated');
         setAuthError(null);
-        return true;
+        return false;
+      } catch (err) {
+        if (attempt < MAX_SESSION_CHECK_RETRIES && isTemporaryFailure(err)) {
+          await wait(1500 * (attempt + 1));
+          continue;
+        }
+
+        setUser(null);
+        setStatus('unauthenticated');
+        setAuthError(
+          isAuthError(err)
+            ? null
+            : err instanceof Error
+              ? err.message
+              : 'Unable to verify your session. Please try again.',
+        );
+        return false;
       }
-      setUser(null);
-      setStatus('unauthenticated');
-      setAuthError(null);
-      return false;
-    } catch (err) {
-      setUser(null);
-      setStatus('unauthenticated');
-      setAuthError(
-        isAuthError(err)
-          ? null
-          : err instanceof Error
-            ? err.message
-            : 'Unable to verify your session. Please try again.',
-      );
-      return false;
     }
   }, []);
 
@@ -70,6 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used within AuthProvider');

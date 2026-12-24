@@ -17,8 +17,19 @@ Follow requested tones and formats; handle complex tasks in clear steps and pers
 Follow safety rules, acknowledge uncertainty and limitations, and never claim actions you did not perform.
 `;
 
-export const buildMessagesForAI = ({ chat, oldMessages, currentMessage }) => {
+// Rough size limit for the prompt (about 4 characters per token). Older messages are dropped
+// first, so a long conversation can never grow past what the model accepts, even if
+// summarization is behind or failing.
+const parsedBudget = Number(process.env.CONTEXT_CHAR_BUDGET);
+export const CONTEXT_CHAR_BUDGET =
+    Number.isSafeInteger(parsedBudget) && parsedBudget > 0 ? parsedBudget : 48000;
 
+export const buildMessagesForAI = ({
+    chat,
+    oldMessages,
+    currentMessage,
+    charBudget = CONTEXT_CHAR_BUDGET
+}) => {
     const messages = [
         {
             role: "system",
@@ -26,14 +37,40 @@ export const buildMessagesForAI = ({ chat, oldMessages, currentMessage }) => {
         },
     ];
 
+    let remaining = charBudget - SYSTEM_PROMPT.length - currentMessage.length;
+
     if( chat.summary && chat.summary.trim() !== "" ){
+        const summaryContent = `Previous conversation summary:\n${chat.summary}`;
         messages.push({
             role: "system",
-            content: `Previous conversation summary:\n${chat.summary}`
+            content: summaryContent
         })
+        remaining -= summaryContent.length;
     };
 
-    for(const msg of oldMessages){
+    // Keep the most recent messages that fit, preserving their order.
+    const kept = [];
+
+    for (let index = oldMessages.length - 1; index >= 0; index -= 1) {
+        const msg = oldMessages[index];
+        const length = msg.content.length;
+
+        if (length > remaining) {
+            break;
+        }
+
+        kept.push(msg);
+        remaining -= length;
+    }
+
+    kept.reverse();
+
+    // After trimming, the history should start with a user turn.
+    while (kept.length > 0 && kept[0].role !== "user") {
+        kept.shift();
+    }
+
+    for(const msg of kept){
         messages.push({
             role: msg.role,
             content: msg.content

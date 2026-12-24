@@ -3,7 +3,7 @@ import { resetUsageIfNeeded } from "../utils/userUsage.js";
 
 const loadUserMiddleware = async (req, res, next) => {
     try {
-        const existingUser = await User.findById(req.userId);
+        const existingUser = await User.findById(req.userId).select("-password");
 
         if (!existingUser) {
             return res.status(404).json({
@@ -11,8 +11,7 @@ const loadUserMiddleware = async (req, res, next) => {
             });
         }
 
-        await resetUsageIfNeeded(existingUser);
-        req.user = existingUser;
+        req.user = await resetUsageIfNeeded(existingUser);
 
         next();
     } catch (error) {
