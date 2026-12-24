@@ -43,10 +43,10 @@ export function ConfirmDialog({
       aria-labelledby="confirm-title"
     >
       <div
-        className="absolute inset-0 bg-gray-950/45 backdrop-blur-[3px]"
+        className="absolute inset-0 bg-black/45 backdrop-blur-[10px]"
         onClick={() => !loading && onCancel()}
       />
-      <div className="relative w-full max-w-md rounded-[26px] border border-gray-200/80 bg-white p-6 shadow-[0_28px_90px_rgba(15,23,42,0.2)] dark:border-white/[0.1] dark:bg-[#25272b] sm:p-7">
+      <div className="relative w-full max-w-md rounded-[26px] border border-gray-200/80 bg-white/90 backdrop-blur-2xl p-6 shadow-[0_28px_90px_rgba(0,0,0,0.2)] dark:border-white/[0.1] dark:bg-[#1c1c1f]/85 sm:p-7">
         <div className="flex items-start gap-4">
           {variant === 'danger' && (
             <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-error-50 dark:bg-error-500/10">

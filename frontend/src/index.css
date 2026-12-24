@@ -2,6 +2,29 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Ink colors (space-separated RGB so Tailwind can add opacity). Strictly grey and black:
+   near-black ink on the light theme, near-white ink on the dark theme. */
+:root {
+  --brand-1: 24 24 27;
+  --brand-2: 113 113 122;
+  --brand-on: 250 250 250;
+}
+.dark {
+  --brand-1: 250 250 250;
+  --brand-2: 161 161 170;
+  --brand-on: 9 9 11;
+}
+
+/* Text size setting (Account menu). */
+html[data-text-size='small'] .markdown-body,
+html[data-text-size='small'] .user-message {
+  font-size: 0.875rem;
+}
+html[data-text-size='large'] .markdown-body,
+html[data-text-size='large'] .user-message {
+  font-size: 1.075rem;
+}
+
 
 @layer base {
   * {
@@ -13,15 +36,15 @@
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     scroll-behavior: smooth;
-    background: #f7f7f7;
+    background: #f5f5f5;
   }
 
   html.dark {
-    background: #191a1d;
+    background: #111113;
   }
 
   body {
-    @apply bg-[#f7f7f7] text-gray-900 dark:bg-[#191a1d] dark:text-gray-100;
+    @apply bg-[#f5f5f5] text-gray-900 dark:bg-[#111113] dark:text-gray-100;
 
     font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     font-feature-settings: 'cv11', 'ss01';
@@ -35,25 +58,6 @@
 
 
 
-  ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    @apply rounded-full bg-gray-300/70 dark:bg-white/10;
-
-    transition: background 0.2s ease;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    @apply bg-gray-400 dark:bg-white/20;
-  }
-
   button,
   textarea,
   input {
@@ -65,16 +69,13 @@
     transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
-  textarea {
-    scrollbar-width: thin;
-  }
 }
 
 
 
 @layer components {
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-slate-700 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors duration-150 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-white;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-1 px-4 py-2.5 text-sm font-semibold text-brand-on shadow-sm transition-all duration-150 hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .btn-secondary {
@@ -82,37 +83,20 @@
   }
 
   .btn-danger {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-error-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors duration-150 hover:bg-error-700 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-1 px-4 py-2.5 text-sm font-semibold text-brand-on shadow-sm transition-all duration-150 hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .input-field {
-    @apply w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-gray-900 shadow-sm transition-colors duration-150 placeholder-gray-400 focus:border-primary-400 focus:outline-none focus:ring-4 focus:ring-primary-500/10 dark:border-white/[0.1] dark:bg-[#202225] dark:text-gray-100 dark:placeholder-gray-500 dark:focus:border-primary-500/70;
+    @apply w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-gray-900 shadow-sm transition-colors duration-150 placeholder-gray-400 focus:border-primary-400 focus:outline-none focus:ring-4 focus:ring-primary-500/10 dark:border-white/[0.1] dark:bg-[#18181b] dark:text-gray-100 dark:placeholder-gray-500 dark:focus:border-primary-500/70;
   }
 
   .icon-button {
     @apply flex h-9 w-9 items-center justify-center rounded-xl text-gray-500 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/[0.08] dark:hover:text-gray-100;
   }
 
+  /* The welcome screen has its own cursor spotlight (see .spotlight), so no static background. */
   .welcome-scene {
-    background:
-      radial-gradient(ellipse at 50% 36%, rgba(230, 230, 230, 0.32), transparent 44%),
-      transparent;
-  }
-
-  .dark .welcome-scene {
-    background:
-      radial-gradient(ellipse at 50% 36%, rgba(51, 65, 85, 0.22), transparent 46%),
-      transparent;
-  }
-
-  .chat-header {
-    background: rgba(255, 255, 255, 0.82);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-  }
-
-  .dark .chat-header {
-    background: rgba(25, 26, 29, 0.84);
+    background: transparent;
   }
 
   .chat-composer {
@@ -125,11 +109,50 @@
     animation: message-enter 200ms ease-out both;
   }
 
+  /* "backwards" (not "both") so the final frame does not pin transform and block hover effects. */
+  .fade-up {
+    animation: fade-up 480ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* A soft grey halo that slowly breathes behind the logo. */
+  .brand-aura {
+    position: absolute;
+    inset: -46px;
+    z-index: 0;
+    border-radius: 9999px;
+    background: radial-gradient(circle, rgb(var(--brand-1) / 0.2) 0%, transparent 66%);
+    filter: blur(14px);
+    animation: aura-breathe 5.5s ease-in-out infinite;
+  }
+
+  @keyframes aura-breathe {
+    0%,
+    100% {
+      transform: scale(0.92);
+      opacity: 0.6;
+    }
+    50% {
+      transform: scale(1.12);
+      opacity: 1;
+    }
+  }
+
   .thinking-dot {
     width: 6px;
     height: 6px;
     border-radius: 9999px;
-    background: #94a3b8;
+    background: #a1a1aa;
     animation: thinking-dot 1.05s ease-in-out infinite;
   }
 
@@ -279,7 +302,7 @@
 
 
 .hljs {
-  @apply rounded-xl bg-[#181818] text-gray-100;
+  @apply rounded-xl bg-[#141416] text-gray-100;
 
   position: relative;
   padding: 1rem;
@@ -295,32 +318,60 @@
 
 }
 
+/* Code blocks are always dark. Syntax is shown with brightness and weight, never with hue. */
 .hljs-keyword,
-.hljs-function,
-.hljs-title {
-  color: #f5f5f5;
+.hljs-selector-tag,
+.hljs-literal {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.hljs-title,
+.hljs-function {
+  color: #f4f4f5;
 }
 
 .hljs-string,
-.hljs-attr,
-.hljs-built_in {
-  color: #d4d4d4;
+.hljs-regexp,
+.hljs-addition {
+  color: #d4d4d8;
 }
 
 .hljs-number,
-.hljs-params,
-.hljs-meta {
-  color: #a3a3a3;
+.hljs-symbol,
+.hljs-bullet {
+  color: #a1a1aa;
 }
 
-.hljs-comment {
-  color: #737373;
+.hljs-built_in,
+.hljs-type,
+.hljs-class {
+  color: #e4e4e7;
+  font-style: italic;
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-variable,
+.hljs-template-variable {
+  color: #d4d4d8;
+}
+
+.hljs-params,
+.hljs-meta {
+  color: #a1a1aa;
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: #71717a;
   font-style: italic;
 }
 
 .hljs-tag,
-.hljs-name {
-  color: #e5e5e5;
+.hljs-name,
+.hljs-deletion {
+  color: #fafafa;
 }
 
 textarea {
@@ -332,7 +383,7 @@ textarea:focus {
 }
 
 button:not(:disabled):focus-visible {
-  outline: 2px solid rgba(100, 116, 139, 0.7);
+  outline: 2px solid rgba(115, 115, 115, 0.7);
   outline-offset: 2px;
 }
 
@@ -368,12 +419,943 @@ button:not(:disabled):focus-visible {
     background-image:
       radial-gradient(
         circle at 50% 0%,
-        rgba(100, 116, 139, 0.035),
+        rgba(115, 115, 115, 0.035),
         transparent 35%
       );
   }
 
   .markdown-body {
     font-size: 0.93rem;
+  }
+}
+/* ---------- Product polish (strictly grey and black) ---------- */
+
+/* Headline text with a soft silver gradient. */
+.gradient-text {
+  background: linear-gradient(100deg, rgb(var(--brand-1)) 25%, rgb(var(--brand-2)));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Soft grey glow at the top of the main panel; gives the theme depth. */
+.app-ambient {
+  background-image: radial-gradient(60% 38% at 50% -6%, rgb(var(--brand-1) / 0.06), transparent 72%);
+}
+.dark .app-ambient {
+  background-image: radial-gradient(60% 38% at 50% -6%, rgb(var(--brand-1) / 0.08), transparent 72%);
+}
+
+/* A soft light that follows the pointer (position set by script through --mx and --my). */
+.spotlight {
+  position: relative;
+}
+.spotlight::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    440px circle at var(--mx, 50%) var(--my, 28%),
+    rgb(var(--brand-1) / 0.07),
+    transparent 65%
+  );
+}
+.spotlight > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Your own messages. */
+.user-message {
+  background: #18181b;
+  color: #fafafa;
+  border: 1px solid #27272a;
+  box-shadow: 0 10px 24px -12px rgb(0 0 0 / 0.5);
+}
+.dark .user-message {
+  background: #27272a;
+  border-color: #3f3f46;
+  color: #fafafa;
+}
+
+/* Round send button: black on light, white on dark. */
+.send-button {
+  background: rgb(var(--brand-1));
+  color: rgb(var(--brand-on));
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 160ms ease, background-color 160ms ease,
+    color 160ms ease;
+}
+.send-button:not(:disabled):hover {
+  transform: translateY(-1px) scale(1.07);
+  box-shadow: 0 10px 20px -10px rgb(0 0 0 / 0.55);
+}
+.send-button:not(:disabled):active {
+  transform: scale(0.94);
+}
+.send-button:disabled {
+  background: rgb(var(--brand-1) / 0.1);
+  color: rgb(var(--brand-1) / 0.35);
+  box-shadow: none;
+}
+
+/* The composer lifts and brightens its border while you type. */
+.chat-composer {
+  transition: border-color 200ms ease, box-shadow 250ms ease, transform 250ms ease;
+}
+.chat-composer:focus-within {
+  border-color: rgb(var(--brand-1) / 0.4) !important;
+  box-shadow:
+    0 0 0 4px rgb(var(--brand-1) / 0.07),
+    0 20px 46px -20px rgb(0 0 0 / 0.5);
+}
+
+/* Keyboard key chip, for shortcut hints. */
+.kbd {
+  display: inline-flex;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.35rem;
+  border-radius: 0.4rem;
+  border: 1px solid rgb(var(--brand-1) / 0.2);
+  background: rgb(var(--brand-1) / 0.06);
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.68rem;
+  line-height: 1;
+  color: inherit;
+}
+
+.toast-in {
+  animation: toast-in 280ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.pop-in {
+  animation: pop-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  transform-origin: top;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.thinking-dot,
+.dark .thinking-dot {
+  background: rgb(var(--brand-2));
+}
+::selection {
+  background: rgb(var(--brand-1) / 0.22);
+}
+
+/* Every surface cross-fades when the theme is switched (the class is added briefly by script). */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition:
+    background-color 320ms ease,
+    color 320ms ease,
+    border-color 320ms ease,
+    fill 320ms ease,
+    stroke 320ms ease,
+    box-shadow 320ms ease !important;
+}
+
+/* Gentle floating for decorative elements. */
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+.float-slow {
+  animation: float 6s ease-in-out infinite;
+}
+.float-slower {
+  animation: float 8.5s ease-in-out infinite reverse;
+}
+
+/* Light sweeping across text while the assistant is thinking. */
+@keyframes shimmer-sweep {
+  to {
+    background-position: -200% 0;
+  }
+}
+.shimmer-text {
+  background: linear-gradient(
+    90deg,
+    rgb(var(--brand-2)) 0%,
+    rgb(var(--brand-1)) 45%,
+    rgb(var(--brand-2)) 90%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer-sweep 2.4s linear infinite;
+}
+
+/* Loading placeholders. */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: rgb(var(--brand-1) / 0.06);
+}
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(var(--brand-1) / 0.09), transparent);
+  animation: skeleton-sweep 1.6s ease-in-out infinite;
+}
+@keyframes skeleton-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Press feedback for buttons that do not already have their own transform. */
+.press {
+  transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 160ms ease, border-color 160ms ease,
+    box-shadow 200ms ease, opacity 160ms ease;
+}
+.press:not(:disabled):active {
+  transform: scale(0.96);
+}
+
+/* A band of light that sweeps across a button on hover. */
+.sheen {
+  position: relative;
+  overflow: hidden;
+}
+.sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 35%, rgb(var(--brand-on) / 0.3) 50%, transparent 65%);
+  transform: translateX(-130%);
+  transition: transform 750ms ease;
+}
+.sheen:hover::after {
+  transform: translateX(130%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .float-slow,
+  .float-slower,
+  .shimmer-text,
+  .skeleton::after {
+    animation: none;
+  }
+}
+
+/* ---------- Premium surfaces: layered greys with soft gradients (still strictly grey and black) ---------- */
+
+.surface-app {
+  background:
+    radial-gradient(900px 520px at 12% -10%, rgb(255 255 255 / 0.6), transparent 62%),
+    #e4e4e7;
+}
+.dark .surface-app {
+  background:
+    radial-gradient(900px 520px at 12% -10%, rgb(255 255 255 / 0.05), transparent 62%),
+    #060607;
+}
+
+.surface-sidebar {
+  background: linear-gradient(180deg, #fbfbfc 0%, #efeff1 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95);
+}
+.dark .surface-sidebar {
+  background: linear-gradient(180deg, #161618 0%, #0b0b0d 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+
+.surface-main {
+  background:
+    radial-gradient(70% 36% at 50% -8%, rgb(0 0 0 / 0.05), transparent 70%),
+    linear-gradient(180deg, #ffffff 0%, #f6f6f7 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95);
+}
+.dark .surface-main {
+  background:
+    radial-gradient(70% 36% at 50% -8%, rgb(255 255 255 / 0.075), transparent 70%),
+    linear-gradient(180deg, #17171a 0%, #0d0d0f 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+
+/* Editorial serif for the greeting: a quiet, premium touch that needs no font download. */
+.font-display {
+  font-family: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, 'Times New Roman', serif;
+  letter-spacing: -0.02em;
+}
+
+/* The message box has a thin grey-gradient edge that brightens while you type. */
+.chat-composer {
+  border: 1px solid transparent !important;
+  background:
+    linear-gradient(#ffffff, #fbfbfc) padding-box,
+    linear-gradient(140deg, rgb(0 0 0 / 0.18), rgb(0 0 0 / 0.05) 48%, rgb(0 0 0 / 0.14)) border-box;
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.9) inset,
+    0 18px 40px -26px rgb(0 0 0 / 0.35);
+}
+.dark .chat-composer {
+  background:
+    linear-gradient(#19191c, #131315) padding-box,
+    linear-gradient(140deg, rgb(255 255 255 / 0.24), rgb(255 255 255 / 0.05) 48%, rgb(255 255 255 / 0.15)) border-box;
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.04) inset,
+    0 22px 48px -26px rgb(0 0 0 / 0.9);
+}
+.chat-composer:focus-within {
+  border-color: transparent !important;
+  background:
+    linear-gradient(#ffffff, #fbfbfc) padding-box,
+    linear-gradient(140deg, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.14) 50%, rgb(0 0 0 / 0.4)) border-box;
+  box-shadow:
+    0 0 0 4px rgb(0 0 0 / 0.05),
+    0 22px 48px -24px rgb(0 0 0 / 0.45);
+}
+.dark .chat-composer:focus-within {
+  background:
+    linear-gradient(#19191c, #131315) padding-box,
+    linear-gradient(140deg, rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.12) 50%, rgb(255 255 255 / 0.45)) border-box;
+  box-shadow:
+    0 0 0 4px rgb(255 255 255 / 0.05),
+    0 24px 54px -24px rgb(0 0 0 / 0.95);
+}
+
+/* Compact suggestion cards. */
+.suggestion-card {
+  background: linear-gradient(145deg, #ffffff, #f3f3f4);
+  border: 1px solid rgb(0 0 0 / 0.07);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    0 1px 2px rgb(0 0 0 / 0.04);
+}
+.dark .suggestion-card {
+  background: linear-gradient(145deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.015));
+  border-color: rgb(255 255 255 / 0.075);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+.suggestion-card:hover {
+  border-color: rgb(var(--brand-1) / 0.38);
+}
+
+/* The main call-to-action button: a soft vertical gradient with a lit top edge. */
+.btn-ink {
+  background: linear-gradient(180deg, rgb(var(--brand-1)) 0%, rgb(var(--brand-1) / 0.84) 100%);
+  color: rgb(var(--brand-on));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.4),
+    0 10px 22px -12px rgb(0 0 0 / 0.65);
+}
+.dark .btn-ink {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.65),
+    0 10px 24px -12px rgb(0 0 0 / 0.9);
+}
+
+/* Your messages: a graphite gradient bubble. */
+.user-message {
+  background: linear-gradient(145deg, #2c2c30, #101012);
+  border: 1px solid rgb(0 0 0 / 0.6);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.1),
+    0 12px 26px -14px rgb(0 0 0 / 0.6);
+}
+.dark .user-message {
+  background: linear-gradient(145deg, #3a3a3f, #232326);
+  border-color: rgb(255 255 255 / 0.09);
+}
+
+/* Round send button: lit from above. */
+.send-button {
+  background: linear-gradient(180deg, rgb(var(--brand-1)), rgb(var(--brand-1) / 0.82));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35);
+}
+
+
+/* ---------- Transparent header ----------
+   The header has no background of its own. Long chats scroll underneath it, and a soft blurred
+   fade (strongest at the very top, gone by the bottom) keeps the title readable. */
+:root {
+  --header-fade: 238 238 241;
+}
+.dark {
+  --header-fade: 9 9 11;
+}
+.chat-header {
+  background: transparent;
+  border: 0;
+  /* Empty parts of the header let scrolling and clicks pass through to the chat underneath. */
+  pointer-events: none;
+}
+.chat-header button,
+.chat-header [role='menu'] {
+  pointer-events: auto;
+}
+.chat-header::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 96px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgb(var(--header-fade) / 0.99) 0%,
+    rgb(var(--header-fade) / 0.95) 38%,
+    rgb(var(--header-fade) / 0.6) 66%,
+    rgb(var(--header-fade) / 0) 100%
+  );
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent 100%);
+}
+/* ---------- Atmosphere: depth, light and motion (strictly grey and black) ---------- */
+
+/* Lets a gradient angle be animated, which powers the light that travels around borders. */
+@property --beam-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes beam-spin {
+  to {
+    --beam-angle: 360deg;
+  }
+}
+
+/* The page behind the panels. */
+.surface-app {
+  background: #e3e3e6;
+}
+.dark .surface-app {
+  background: #050506;
+}
+
+.atmosphere {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.atmosphere .orb {
+  position: absolute;
+  border-radius: 9999px;
+  will-change: transform;
+}
+.atmosphere .orb-a {
+  width: 60vw;
+  height: 60vw;
+  left: -16vw;
+  top: -24vw;
+  background: radial-gradient(closest-side, rgb(var(--brand-1) / 0.15), transparent 70%);
+  animation: orb-a 24s ease-in-out infinite alternate;
+}
+.atmosphere .orb-b {
+  width: 52vw;
+  height: 52vw;
+  right: -14vw;
+  bottom: -22vw;
+  background: radial-gradient(closest-side, rgb(var(--brand-2) / 0.2), transparent 70%);
+  animation: orb-b 30s ease-in-out infinite alternate;
+}
+.atmosphere .orb-c {
+  width: 34vw;
+  height: 34vw;
+  left: 36vw;
+  top: 26vh;
+  background: radial-gradient(closest-side, rgb(var(--brand-1) / 0.09), transparent 70%);
+  animation: orb-c 36s ease-in-out infinite alternate;
+}
+@keyframes orb-a {
+  to {
+    transform: translate3d(20vw, 12vh, 0) scale(1.18);
+  }
+}
+@keyframes orb-b {
+  to {
+    transform: translate3d(-22vw, -14vh, 0) scale(1.12);
+  }
+}
+@keyframes orb-c {
+  to {
+    transform: translate3d(-18vw, 16vh, 0) scale(1.25);
+  }
+}
+
+/* Fine film grain over everything, for a printed, tactile feel. */
+.atmosphere .grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.11;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.dark .atmosphere .grain {
+  opacity: 0.16;
+}
+
+/* Panels are glass: translucent, so the moving light behind them shows through softly. */
+.surface-sidebar {
+  background: linear-gradient(180deg, rgb(252 252 253 / 0.62), rgb(238 238 241 / 0.72));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    inset 1px 0 0 rgb(255 255 255 / 0.5);
+}
+.dark .surface-sidebar {
+  background: linear-gradient(180deg, rgb(24 24 27 / 0.55), rgb(10 10 12 / 0.7));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.07),
+    inset 1px 0 0 rgb(255 255 255 / 0.03);
+}
+.surface-main {
+  background:
+    radial-gradient(70% 36% at 50% -8%, rgb(0 0 0 / 0.045), transparent 70%),
+    linear-gradient(180deg, rgb(255 255 255 / 0.74), rgb(246 246 248 / 0.8));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95);
+}
+.dark .surface-main {
+  background:
+    radial-gradient(70% 36% at 50% -8%, rgb(255 255 255 / 0.07), transparent 70%),
+    linear-gradient(180deg, rgb(24 24 27 / 0.6), rgb(11 11 13 / 0.76));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+
+/* Effects layer inside a panel: dotted grid that fades out, plus light that follows the pointer. */
+.panel-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* Suggestion cards glow along their border where the pointer is. */
+.glow-card {
+  position: relative;
+}
+.glow-card::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(
+    170px circle at var(--cx, 50%) var(--cy, 50%),
+    rgb(var(--brand-1) / 0.8),
+    transparent 70%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  opacity: 0;
+  transition: opacity 250ms ease;
+  pointer-events: none;
+}
+.glow-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    200px circle at var(--cx, 50%) var(--cy, 50%),
+    rgb(var(--brand-1) / 0.08),
+    transparent 70%
+  );
+  opacity: 0;
+  transition: opacity 250ms ease;
+  pointer-events: none;
+}
+.glow-card:hover::before,
+.glow-card:hover::after {
+  opacity: 1;
+}
+
+/* Silver sheen that slowly moves across the greeting. */
+.gradient-text {
+  background-image: linear-gradient(
+    100deg,
+    rgb(var(--brand-2)) 0%,
+    rgb(var(--brand-1)) 35%,
+    rgb(var(--brand-2)) 70%,
+    rgb(var(--brand-1)) 100%
+  );
+  background-size: 220% 100%;
+  animation: text-sheen 8s ease-in-out infinite alternate;
+}
+@keyframes text-sheen {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 100% 50%;
+  }
+}
+
+/* ---------- Seamless light, depth and glass ---------- */
+
+/* One light for the whole window. A script eases --gx and --gy toward the pointer, and both glass
+   panels let it shine through, so the glow flows across the sidebar and the chat as one surface. */
+.atmosphere .cursor-light {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    760px circle at var(--gx, 50%) var(--gy, 28%),
+    rgb(var(--brand-1) / 0.17),
+    rgb(var(--brand-1) / 0.05) 40%,
+    transparent 66%
+  );
+}
+
+/* A single dotted grid across the whole window. It drifts a little against the pointer for depth. */
+.atmosphere .dots {
+  position: absolute;
+  inset: -24px;
+  background-image: radial-gradient(rgb(var(--brand-1) / 0.3) 1px, transparent 1.3px);
+  background-size: 24px 24px;
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 24%, #000 0%, transparent 82%);
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 24%, #000 0%, transparent 82%);
+  opacity: 0.5;
+  transform: translate3d(calc(var(--nx, 0) * -9px), calc(var(--ny, 0) * -9px), 0);
+}
+.dark .atmosphere .dots {
+  opacity: 0.62;
+}
+
+/* Frosted glass: the moving light behind the panels is softened, which gives real depth. */
+.surface-sidebar,
+.surface-main {
+  -webkit-backdrop-filter: blur(22px) saturate(1.25);
+  backdrop-filter: blur(22px) saturate(1.25);
+}
+
+/* The message box: translucent glass with a fine gradient edge that brightens when you type. */
+.chat-composer {
+  position: relative;
+  border: 1px solid transparent !important;
+  background: linear-gradient(rgb(255 255 255 / 0.82), rgb(250 250 251 / 0.74));
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  backdrop-filter: blur(20px) saturate(1.2);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    0 24px 46px -26px rgb(0 0 0 / 0.42);
+}
+.dark .chat-composer {
+  background: linear-gradient(rgb(30 30 33 / 0.7), rgb(18 18 20 / 0.66));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.07),
+    0 28px 54px -26px rgb(0 0 0 / 0.92);
+}
+.chat-composer::before,
+.chat-composer::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+.chat-composer::before {
+  background: linear-gradient(140deg, rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.05) 48%, rgb(0 0 0 / 0.14));
+}
+.dark .chat-composer::before {
+  background: linear-gradient(140deg, rgb(255 255 255 / 0.28), rgb(255 255 255 / 0.06) 48%, rgb(255 255 255 / 0.17));
+}
+.chat-composer::after {
+  background: linear-gradient(140deg, rgb(0 0 0 / 0.6), rgb(0 0 0 / 0.16) 50%, rgb(0 0 0 / 0.45));
+  opacity: 0;
+  transition: opacity 280ms ease;
+}
+.dark .chat-composer::after {
+  background: linear-gradient(140deg, rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.15) 50%, rgb(255 255 255 / 0.5));
+}
+.chat-composer:focus-within {
+  border-color: transparent !important;
+  background: linear-gradient(rgb(255 255 255 / 0.82), rgb(250 250 251 / 0.74));
+  box-shadow:
+    0 0 0 4px rgb(0 0 0 / 0.05),
+    0 28px 56px -24px rgb(0 0 0 / 0.5);
+}
+.dark .chat-composer:focus-within {
+  background: linear-gradient(rgb(30 30 33 / 0.7), rgb(18 18 20 / 0.66));
+  box-shadow:
+    0 0 0 4px rgb(255 255 255 / 0.05),
+    0 30px 60px -24px rgb(0 0 0 / 0.95);
+}
+.chat-composer:focus-within::after {
+  opacity: 1;
+}
+
+/* The logo on the welcome screen is a clean glass tile. */
+.logo-tile {
+  background: linear-gradient(145deg, #ffffff, #ececef);
+  border: 1px solid rgb(0 0 0 / 0.08);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 18px 36px -16px rgb(0 0 0 / 0.5);
+}
+.dark .logo-tile {
+  background: linear-gradient(145deg, #2a2a2e, #101012);
+  border-color: rgb(255 255 255 / 0.1);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 18px 38px -14px rgb(0 0 0 / 0.9);
+}
+
+/* Entrance: the panels rise into place out of a soft blur (larger screens only). */
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+    filter: blur(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+@media (min-width: 768px) {
+  .panel-in {
+    animation: panel-in 850ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .panel-in-late {
+    animation-delay: 140ms;
+  }
+}
+
+/* New messages blur into focus. */
+@keyframes message-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atmosphere .orb,
+  .edge-glow,
+  .edge-glow-soft,
+  .gradient-text,
+  .panel-in {
+    animation: none;
+  }
+  .atmosphere .dots {
+    transform: none;
+  }
+}
+
+/* ---------- Final surfaces: no white wash. The effects live in the chat area. ---------- */
+
+/* Sidebar: a clean, deep panel with no border and no glow. */
+.surface-sidebar {
+  background: linear-gradient(180deg, rgb(236 236 240 / 0.92), rgb(226 226 231 / 0.94));
+  border: 0 !important;
+  box-shadow: 0 26px 54px -30px rgb(0 0 0 / 0.4);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+.dark .surface-sidebar {
+  background: linear-gradient(180deg, rgb(15 15 17 / 0.94), rgb(8 8 10 / 0.96));
+  box-shadow: 0 32px 64px -28px rgb(0 0 0 / 0.95);
+}
+
+/* Chat area: see-through, so the aurora, grid, rays and dust behind it stay visible. */
+.surface-main {
+  background: linear-gradient(180deg, rgb(238 238 242 / 0.5), rgb(230 230 235 / 0.42));
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.4) inset;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.dark .surface-main {
+  background: linear-gradient(180deg, rgb(11 11 13 / 0.44), rgb(6 6 8 / 0.58));
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset;
+}
+
+/* Soft shafts of light that slowly sweep down from the top of the chat area. */
+.rays {
+  position: absolute;
+  left: 50%;
+  top: -34%;
+  width: 150%;
+  height: 130%;
+  transform-origin: 50% 0;
+  background: conic-gradient(
+    from 180deg at 50% 0%,
+    transparent 0deg,
+    rgb(var(--brand-1) / 0.11) 9deg,
+    transparent 22deg,
+    transparent 36deg,
+    rgb(var(--brand-1) / 0.07) 48deg,
+    transparent 62deg,
+    transparent 298deg,
+    rgb(var(--brand-1) / 0.08) 314deg,
+    transparent 330deg
+  );
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 72%);
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 72%);
+  filter: blur(8px);
+  animation: rays-sway 18s ease-in-out infinite alternate;
+}
+@keyframes rays-sway {
+  from {
+    transform: translateX(-50%) rotate(-4deg);
+  }
+  to {
+    transform: translateX(-50%) rotate(4deg);
+  }
+}
+
+/* Tiny motes of dust that drift upward through the light. */
+.dust {
+  position: absolute;
+  bottom: -12px;
+  width: var(--s, 2px);
+  height: var(--s, 2px);
+  border-radius: 9999px;
+  background: rgb(var(--brand-1) / 0.7);
+  opacity: 0;
+  animation: dust-rise var(--d, 22s) linear infinite;
+  animation-delay: var(--delay, 0s);
+  will-change: transform, opacity;
+}
+@keyframes dust-rise {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.75;
+  }
+  85% {
+    opacity: 0.4;
+  }
+  100% {
+    transform: translate3d(var(--dx, 24px), -105vh, 0);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rays {
+    animation: none;
+  }
+  .dust {
+    display: none;
+  }
+}
+
+/* ---------- Scrollbars ----------
+   Slim, rounded and translucent in both themes, with no arrow buttons. Chrome and Edge ignore this
+   custom styling as soon as the newer "scrollbar-width" property is set, so that property is only
+   used for browsers that do not support the custom version (Firefox). */
+html {
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: rgb(var(--brand-1) / 0.22);
+  border-radius: 9999px;
+  /* A transparent border makes the visible bar thinner than its hit area. */
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(var(--brand-1) / 0.42);
+}
+::-webkit-scrollbar-thumb:active {
+  background-color: rgb(var(--brand-1) / 0.55);
+}
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--brand-1) / 0.28) transparent;
+  }
+}
+
+/* ---------- Phones: lighter effects ----------
+   Blur behind big panels and always-moving backgrounds cost battery and can make scrolling choppy on
+   phones, so they are switched off on small screens. */
+@media (max-width: 767px) {
+  .surface-sidebar,
+  .surface-main,
+  .chat-composer {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .atmosphere .orb,
+  .rays {
+    animation: none;
+  }
+  .dust {
+    display: none;
   }
 }

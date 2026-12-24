@@ -18,6 +18,8 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   authError: string | null;
   checkAuth: () => Promise<boolean>;
+  /** Quietly re-reads the profile (for example the usage meter). Never changes login state. */
+  refreshUser: () => Promise<void>;
   setUser: (user: UserProfile | null) => void;
   logoutFrontend: () => void;
 }
@@ -78,6 +80,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const refreshUser = useCallback(async () => {
+    try {
+      const profile = normalizeProfile(await getProfile());
+      // Only update a user who is still signed in. If they logged out while this request was
+      // running, `prev` is null and nothing is restored.
+      setUser((prev) => (prev && profile ? { ...prev, ...profile } : prev));
+    } catch {
+      // Not important enough to bother the user with an error.
+    }
+  }, []);
+
   const logoutFrontend = useCallback(() => {
     setUser(null);
     setStatus('unauthenticated');
@@ -86,7 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, status, isAuthenticated: status === 'authenticated', authError, checkAuth, setUser, logoutFrontend }}
+      value={{ user, status, isAuthenticated: status === 'authenticated', authError, checkAuth, refreshUser, setUser, logoutFrontend }}
     >
       {children}
     </AuthContext.Provider>

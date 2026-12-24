@@ -84,7 +84,8 @@ function CodeBlock({ code, language, children }: CodeBlockProps) {
       </div>
 
       <pre className="m-0 overflow-x-auto p-4">
-        <code className="hljs font-mono text-sm leading-relaxed text-gray-100">
+        {/* The block already has its own frame, so the highlighter's own box is switched off. */}
+        <code className="hljs !rounded-none !border-0 !bg-transparent !p-0 !shadow-none font-mono text-sm leading-relaxed text-gray-100">
           {children}
         </code>
       </pre>

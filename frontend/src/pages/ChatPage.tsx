@@ -1,9 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Menu, PanelLeftClose, PanelLeft } from 'lucide-react';
+import { Menu, Moon, PanelLeftClose, PanelLeft, PenSquare, Sun, X } from 'lucide-react';
 import { Sidebar } from '@/components/Sidebar';
 import { MessageList } from '@/components/MessageList';
 import { MessageInput, type ComposerSeed } from '@/components/MessageInput';
+import { CommandPalette } from '@/components/CommandPalette';
+import { ChatMenu } from '@/components/ChatMenu';
+import { useTheme } from '@/context/ThemeContext';
+import { useToast } from '@/context/ToastContext';
+import {
+  conversationToMarkdown,
+  conversationToPlainText,
+  downloadTextFile,
+  makeFilename,
+} from '@/lib/exportChat';
 import { EmptyState } from '@/components/EmptyState';
+import { BrandMark } from '@/components/BrandMark';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { LoginDialog } from '@/components/LoginDialog';
 import { SignupDialog } from '@/components/SignupDialog';
@@ -20,14 +31,47 @@ import {
   type NormalizedMessage,
 } from '@/api/message';
 import { logout as apiLogout, deleteAccount as apiDeleteAccount } from '@/api/auth';
-import { isAuthError } from '@/api/client';
+import { ApiError, isAuthError } from '@/api/client';
 import { generateId } from '@/lib/id';
+import { formatDuration, getFirstName } from '@/lib/format';
+
+const APP_TITLE = 'Sova AI: Chat Assistant';
+
+// Fixed positions and timings for the drifting dust in the chat area (the same on every render).
+const DUST = Array.from({ length: 18 }, (_, index) => ({
+  left: (index * 37 + 11) % 97,
+  size: 1.5 + ((index * 13) % 3),
+  duration: 16 + ((index * 7) % 14),
+  delay: (index * 5) % 22,
+  drift: ((index % 2 === 0 ? 1 : -1) * (14 + ((index * 11) % 36))),
+}));
+
+// Turns a failed send into a message a person can act on.
+function describeSendError(err: unknown): string {
+  if (err instanceof ApiError) {
+    // The usage-limit response says how long until the limit resets.
+    if (err.status === 429 && err.body && typeof err.body === 'object') {
+      const retryAfter = (err.body as { retryAfter?: unknown }).retryAfter;
+      if (typeof retryAfter === 'number' && retryAfter > 0) {
+        return `You've reached your usage limit for now. It resets in about ${formatDuration(retryAfter * 1000)}.`;
+      }
+    }
+    return err.message;
+  }
+
+  return err instanceof Error
+    ? err.message
+    : 'Something went wrong while sending your message.';
+}
 
 type AuthModal = 'login' | 'signup' | null;
 
 export function ChatPage() {
-  const { status, isAuthenticated, logoutFrontend, authError } = useAuth();
+  const { status, isAuthenticated, logoutFrontend, authError, user, refreshUser } = useAuth();
   const checkingSession = status === 'checking';
+  const { theme, toggleTheme } = useTheme();
+  const { showToast } = useToast();
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   const [chats, setChats] = useState<NormalizedChat[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
@@ -37,6 +81,7 @@ export function ChatPage() {
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // The sidebar is open whenever the page loads. It can be collapsed while using the app.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [composerSeed, setComposerSeed] = useState<ComposerSeed | undefined>(undefined);
   const composerSeedCounter = useRef(0);
@@ -48,6 +93,8 @@ export function ChatPage() {
   }, []);
   const [authModal, setAuthModal] = useState<AuthModal>(null);
   const [pendingMessage, setPendingMessage] = useState<string | null>(null);
+  // Set when login or signup finished successfully, so closing the dialog keeps the pending message.
+  const authSucceeded = useRef(false);
 
   // Confirm dialogs
   const [deleteChatId, setDeleteChatId] = useState<string | null>(null);
@@ -137,6 +184,76 @@ export function ChatPage() {
     },
     [handleAuthError],
   );
+
+  // On phones the sidebar is a drawer. Opening a login or signup dialog (or finishing it) must
+  // not leave the drawer open on top of the chat.
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [authModal, isAuthenticated, paletteOpen]);
+
+  // One soft light for the whole window. It eases toward the pointer, so the glow flows across the
+  // sidebar and the chat as a single surface. Skipped on touch screens and for reduced motion.
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    if (
+      window.matchMedia('(pointer: coarse)').matches ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+
+    let targetX = window.innerWidth * 0.5;
+    let targetY = window.innerHeight * 0.3;
+    let currentX = targetX;
+    let currentY = targetY;
+    let frame = 0;
+
+    const tick = () => {
+      currentX += (targetX - currentX) * 0.12;
+      currentY += (targetY - currentY) * 0.12;
+
+      root.style.setProperty('--gx', `${currentX.toFixed(1)}px`);
+      root.style.setProperty('--gy', `${currentY.toFixed(1)}px`);
+      root.style.setProperty('--nx', ((currentX / window.innerWidth) * 2 - 1).toFixed(3));
+      root.style.setProperty('--ny', ((currentY / window.innerHeight) * 2 - 1).toFixed(3));
+
+      const settled = Math.abs(targetX - currentX) < 0.4 && Math.abs(targetY - currentY) < 0.4;
+      frame = settled ? 0 : window.requestAnimationFrame(tick);
+    };
+
+    const handleMove = (event: PointerEvent) => {
+      targetX = event.clientX;
+      targetY = event.clientY;
+      if (!frame) frame = window.requestAnimationFrame(tick);
+    };
+
+    window.addEventListener('pointermove', handleMove, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  // Ctrl/Cmd + K opens the quick actions menu (signed-in users only).
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setPaletteOpen(false);
+      return;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isAuthenticated]);
 
   // Load chats when authenticated
   useEffect(() => {
@@ -272,6 +389,8 @@ export function ChatPage() {
             setMessages((prev) => [...prev, ...responseMsgs]);
           }
           loadChats(false);
+          // Keep the usage meter in the account menu current.
+          void refreshUser();
         } catch (err) {
           if (isAuthError(err)) {
             // The session expired while the message was being sent. Keep the text so it is not
@@ -284,11 +403,7 @@ export function ChatPage() {
           if (isRequestViewActive()) {
             setMessages((prev) => prev.filter((message) => message.id !== userMsg.id));
             seedComposer(content);
-            setError(
-              err instanceof Error
-                ? err.message
-                : 'Something went wrong while sending your message.',
-            );
+            setError(describeSendError(err));
           }
         } finally {
           setIsSending(false);
@@ -307,6 +422,8 @@ export function ChatPage() {
             setMessages([{ ...serverUserMessage, id: userMsg.id }, ...serverReplies]);
           }
           loadChats(false);
+          // Keep the usage meter in the account menu current.
+          void refreshUser();
         } catch (err) {
           if (isAuthError(err)) {
             handleAuthError(err);
@@ -315,11 +432,7 @@ export function ChatPage() {
             return;
           }
           if (isRequestViewActive()) {
-            setError(
-              err instanceof Error
-                ? err.message
-                : 'Something went wrong while sending your message.',
-            );
+            setError(describeSendError(err));
             setMessages((prev) => prev.filter((message) => message.id !== userMsg.id));
             seedComposer(content);
           }
@@ -328,12 +441,25 @@ export function ChatPage() {
         }
       }
     },
-    [isSending, isAuthenticated, loadChats, handleAuthError, seedComposer],
+    [isSending, isAuthenticated, loadChats, handleAuthError, seedComposer, refreshUser],
   );
 
   const handleExampleClick = useCallback((text: string) => {
     seedComposer(text + ' ');
   }, [seedComposer]);
+
+  // Reply to part of an answer: the start of it is quoted in the message box.
+  const handleQuote = useCallback(
+    (text: string) => {
+      const flat = text.replace(/\s+/g, ' ').trim();
+      const excerpt = flat.length > 280 ? `${flat.slice(0, 280)}…` : flat;
+      seedComposer(`> ${excerpt}\n\n`);
+    },
+    [seedComposer],
+  );
+
+  // Put one of your own messages back in the box to edit and send again.
+  const handleReuse = useCallback((text: string) => seedComposer(text), [seedComposer]);
 
   const handleLogout = useCallback(async () => {
     try {
@@ -364,10 +490,91 @@ export function ChatPage() {
 
   const activeChat = chats.find((c) => c.id === activeChatId);
   const headerTitle = activeChat?.title || 'New Chat';
+  const activeChatTitle = activeChat?.title;
 
+  const handleCopyConversation = async () => {
+    try {
+      await navigator.clipboard.writeText(conversationToPlainText(headerTitle, messages));
+      showToast('Conversation copied to clipboard');
+    } catch {
+      showToast('Could not copy. Your browser blocked clipboard access.', 'error');
+    }
+  };
+
+  const handleExportConversation = () => {
+    downloadTextFile(makeFilename(headerTitle, 'md'), conversationToMarkdown(headerTitle, messages));
+    showToast('Chat exported as a Markdown file');
+  };
+
+  // Show the conversation name in the browser tab, so several Sova tabs can be told apart.
+  useEffect(() => {
+    document.title = activeChatTitle ? `${activeChatTitle} · Sova` : APP_TITLE;
+  }, [activeChatTitle]);
+
+  const closeAuthModal = () => {
+    setAuthModal(null);
+    // A successful sign-in keeps the message a visitor typed, because it is sent right after.
+    // If the dialog is simply closed, the text goes back into the message box instead of being lost.
+    if (!authSucceeded.current && pendingMessage) {
+      seedComposer(pendingMessage);
+    }
+    if (!authSucceeded.current) setPendingMessage(null);
+    authSucceeded.current = false;
+  };
+
+  const authDialogs = (
+    <>
+      {authModal === 'login' && (
+        <LoginDialog
+          onClose={closeAuthModal}
+          onSuccess={() => {
+            authSucceeded.current = true;
+          }}
+          onNavigate={(page) => setAuthModal(page)}
+        />
+      )}
+      {authModal === 'signup' && (
+        <SignupDialog
+          onClose={closeAuthModal}
+          onSuccess={() => {
+            authSucceeded.current = true;
+          }}
+          onNavigate={(page) => setAuthModal(page)}
+        />
+      )}
+    </>
+  );
+
+  // Not signed in? The visitor can still type. Sending asks them to sign in first.
+  const showWelcome = messages.length === 0 && !loadingMessages && !isSending;
+
+  const composer = (
+    <MessageInput
+      onSend={handleSend}
+      disabled={isSending || checkingSession}
+      isSending={isSending}
+      seed={composerSeed}
+    />
+  );
   return (
-    <div className="flex h-[100dvh] overflow-hidden bg-[#ededed] dark:bg-[#141517] lg:gap-2">
-      <div className={`shrink-0 ${sidebarCollapsed ? 'lg:hidden' : 'lg:flex lg:w-[296px] lg:flex-none'}`}>
+    <div
+      ref={rootRef}
+      className="surface-app relative flex h-[100dvh] overflow-hidden md:gap-2"
+    >
+      <div className="atmosphere" aria-hidden="true">
+        <span className="orb orb-a" />
+        <span className="orb orb-b" />
+        <span className="orb orb-c" />
+        <span className="dots" />
+        <span className="cursor-light" />
+        <span className="grain" />
+      </div>
+
+      <div
+        className={`shrink-0 md:relative md:z-10 md:flex md:flex-none md:overflow-hidden md:transition-[width,opacity,visibility] md:duration-300 md:ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          sidebarCollapsed ? 'md:invisible md:w-0 md:opacity-0' : 'md:w-[296px] md:opacity-100'
+        }`}
+      >
         <Sidebar
           chats={chats}
           activeChatId={activeChatId}
@@ -384,42 +591,114 @@ export function ChatPage() {
         />
       </div>
 
-      <div className={`relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#191a1d] lg:my-2 lg:mr-2 lg:rounded-[20px] lg:border lg:border-gray-200/80 lg:shadow-[0_8px_30px_rgba(0,0,0,0.055)] dark:lg:border-white/[0.07] dark:lg:shadow-[0_8px_30px_rgba(0,0,0,0.16)] ${sidebarCollapsed ? 'lg:ml-2' : ''}`}>
-        {/* Chat header and sidebar controls */}
-        <header className="chat-header absolute inset-x-0 top-0 z-20 flex h-14 items-center border-b border-gray-200/70 px-3 pl-14 dark:border-white/[0.07] lg:pl-14">
-          <div className="absolute left-3 top-3 flex items-center gap-1">
+      <div className="surface-main panel-in panel-in-late relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden md:my-2 md:mr-2 md:rounded-[22px] md:border md:border-black/[0.06] md:shadow-[0_10px_40px_-18px_rgba(0,0,0,0.25)] dark:md:border-white/[0.06] dark:md:shadow-[0_20px_54px_-20px_rgba(0,0,0,0.85)]">
+        <div className="panel-fx" aria-hidden="true">
+          <span className="rays" />
+          {DUST.map((mote, index) => (
+            <span
+              key={index}
+              className="dust"
+              style={
+                {
+                  left: `${mote.left}%`,
+                  '--s': `${mote.size}px`,
+                  '--d': `${mote.duration}s`,
+                  '--delay': `-${mote.delay}s`,
+                  '--dx': `${mote.drift}px`,
+                } as React.CSSProperties
+              }
+            />
+          ))}
+        </div>
+
+        {/* Header: sidebar control, conversation title, and quick actions */}
+        <header className="chat-header absolute inset-x-0 top-0 z-20 flex h-14 items-center gap-1 px-2.5">
+          <button
+            onClick={() => setSidebarOpen(true)}
+            className="icon-button md:hidden"
+            aria-label="Open sidebar"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+          <button
+            onClick={() => setSidebarCollapsed((value) => !value)}
+            className="icon-button hidden md:flex"
+            aria-label="Toggle sidebar"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeft className="h-[18px] w-[18px]" />
+            ) : (
+              <PanelLeftClose className="h-[18px] w-[18px]" />
+            )}
+          </button>
+          {sidebarCollapsed && (
             <button
-              onClick={() => setSidebarOpen(true)}
-              className="icon-button lg:hidden"
-              aria-label="Open sidebar"
+              onClick={handleNewChat}
+              className="icon-button hidden md:flex"
+              aria-label="Start a new chat"
+              title="New chat"
             >
-              <Menu className="h-5 w-5" />
+              <PenSquare className="h-[18px] w-[18px]" />
             </button>
+          )}
+
+          <div className="ml-1.5 flex min-w-0 flex-1 items-center">
+            {activeChatId ? (
+              <span
+                key={activeChatId}
+                className="fade-up truncate text-[13.5px] font-medium tracking-[-0.01em] text-gray-800 dark:text-gray-100"
+              >
+                {headerTitle}
+              </span>
+            ) : (
+              <span className="flex items-center gap-2 text-[13.5px] font-medium tracking-[-0.01em] text-gray-500 dark:text-gray-400">
+                <BrandMark className="h-[18px] w-[18px]" />
+                Sova AI
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-shrink-0 items-center gap-0.5">
+            {activeChatId && messages.length > 0 && (
+              <ChatMenu
+                onCopy={handleCopyConversation}
+                onExport={handleExportConversation}
+                onDelete={() => handleDeleteChatClick(activeChatId)}
+              />
+            )}
             <button
-              onClick={() => setSidebarCollapsed((value) => !value)}
-              className="icon-button hidden lg:flex"
-              aria-label="Toggle sidebar"
+              onClick={toggleTheme}
+              className="icon-button"
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
             >
-              {sidebarCollapsed ? (
-                <PanelLeft className="h-[18px] w-[18px]" />
+              {theme === 'dark' ? (
+                <Sun className="h-[18px] w-[18px]" />
               ) : (
-                <PanelLeftClose className="h-[18px] w-[18px]" />
+                <Moon className="h-[18px] w-[18px]" />
               )}
             </button>
+            <button onClick={handleNewChat} className="icon-button md:hidden" aria-label="New chat">
+              <PenSquare className="h-[18px] w-[18px]" />
+            </button>
           </div>
-          <span className="truncate text-sm font-semibold text-gray-700 dark:text-gray-100">
-            {headerTitle}
-          </span>
         </header>
-
-        <div className="mt-14 flex min-h-0 w-full min-w-0 flex-1 flex-col">
-          {messages.length === 0 && !loadingMessages && !isSending ? (
-            <EmptyState onExampleClick={handleExampleClick} />
+        <div className="relative z-[1] flex min-h-0 w-full min-w-0 flex-1 flex-col">
+          {showWelcome ? (
+            <EmptyState
+              onExampleClick={handleExampleClick}
+              name={isAuthenticated ? getFirstName(user?.name) : undefined}
+            >
+              {composer}
+            </EmptyState>
           ) : (
             <MessageList
               messages={messages}
               isLoadingResponse={isSending}
               errorMessage={error}
+              onDismissError={() => setError(null)}
+              onFollowUp={handleSend}
+              onQuote={handleQuote}
+              onReuse={handleReuse}
             />
           )}
 
@@ -434,40 +713,41 @@ export function ChatPage() {
 
           {(error || authError) && messages.length === 0 && !loadingMessages && (
             <div className="mx-auto mb-3 w-full max-w-3xl px-4 sm:px-6" role="alert">
-              <div className="rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
-                {error || authError}
+              <div className="flex items-start gap-3 rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
+                <span className="min-w-0 flex-1">{error || authError}</span>
+                {error && (
+                  <button
+                    type="button"
+                    onClick={() => setError(null)}
+                    className="-mr-1 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100"
+                    aria-label="Dismiss message"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
               </div>
             </div>
           )}
 
-          <MessageInput
-            onSend={handleSend}
-            disabled={isSending || checkingSession}
-            isSending={isSending}
-            seed={composerSeed}
-          />
+          {!showWelcome && composer}
         </div>
       </div>
 
-      {/* Auth modal */}
-      {authModal === 'login' && (
-        <LoginDialog
-          onClose={() => {
-            setAuthModal(null);
-            setPendingMessage(null);
-          }}
-          onNavigate={(page) => setAuthModal(page)}
-        />
-      )}
-      {authModal === 'signup' && (
-        <SignupDialog
-          onClose={() => {
-            setAuthModal(null);
-            setPendingMessage(null);
-          }}
-          onNavigate={(page) => setAuthModal(page)}
-        />
-      )}
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        chats={chats}
+        activeChatId={activeChatId}
+        isAuthenticated={isAuthenticated}
+        theme={theme}
+        onSelectChat={handleSelectChat}
+        onNewChat={handleNewChat}
+        onToggleTheme={toggleTheme}
+        onLogin={() => setAuthModal('login')}
+        onLogout={handleLogout}
+      />
+
+      {authDialogs}
 
       {/* Delete chat confirmation */}
       <ConfirmDialog

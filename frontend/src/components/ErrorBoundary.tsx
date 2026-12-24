@@ -26,7 +26,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     }
 
     return (
-      <div className="flex min-h-[100dvh] items-center justify-center bg-[#f7f7f7] p-6 dark:bg-[#191a1d]">
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[#f5f5f5] p-6 dark:bg-[#111113]">
         <div className="max-w-sm text-center" role="alert">
           <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
             Something went wrong

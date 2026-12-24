@@ -2,7 +2,7 @@ import { apiRequest } from './client';
 
 export interface SignupRequest {
   name: string;
-  age: number;
+  age?: number;
   email: string;
   password: string;
 }
@@ -13,6 +13,11 @@ export interface UserProfile {
   name?: string;
   age?: number;
   email?: string;
+  usage?: {
+    tokenUsed?: number;
+    tokenLimit?: number;
+    resetAt?: string;
+  };
 }
 
 export function signup(data: SignupRequest) {
